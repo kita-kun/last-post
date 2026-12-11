@@ -8,6 +8,7 @@ type AuthState = {
   loading: boolean;
   error: string | null;
   saveNickname: (name: string) => Promise<void>;
+  isAnonymous: boolean; // メールアドレスを紐付けていない（匿名アカウント）
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -56,8 +57,25 @@ export function AuthProvider({ children }: PropsWithChildren) {
 
     init();
 
-    // ログイン状態が変わったら（期限の延長など）最新の状態を受け取る
-    const { data: listener } = supabase.auth.onAuthStateChange((_event, s) => setSession(s));
+    // ログイン状態が変わったら（期限の延長・メールの紐付け・別アカウントでのログインなど）最新の状態を受け取る
+    const { data: listener } = supabase.auth.onAuthStateChange((event, s) => {
+      setSession(s);
+      // ログアウト（アカウント削除など）したら、新しい匿名アカウントで始め直す
+      if (event === 'SIGNED_OUT') {
+        setNickname(null);
+        supabase.auth.signInAnonymously().then(() => {});
+        return;
+      }
+      if (s && (event === 'SIGNED_IN' || event === 'USER_UPDATED')) {
+        // 別のアカウントでログインしたときは、そのアカウントのニックネームを読み直す
+        supabase
+          .from('profiles')
+          .select('nickname')
+          .eq('id', s.user.id)
+          .maybeSingle()
+          .then(({ data }) => setNickname(data?.nickname ?? null));
+      }
+    });
     return () => {
       cancelled = true;
       listener.subscription.unsubscribe();
@@ -72,7 +90,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
   }
 
   return (
-    <AuthContext.Provider value={{ session, nickname, loading, error, saveNickname }}>
+    <AuthContext.Provider
+      value={{ session, nickname, loading, error, saveNickname, isAnonymous: session?.user.is_anonymous ?? true }}
+    >
       {children}
     </AuthContext.Provider>
   );

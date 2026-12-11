@@ -12,6 +12,7 @@ export type Room = {
   initial_game_minutes: number;
   match_duration_seconds: number;
   has_npc: boolean; // NPCが入っている（レート対象外）
+  is_rated: boolean; // レート対戦
   started_at: string | null;
   ends_at: string | null;
 };
@@ -59,5 +60,11 @@ export async function fetchMembers(roomId: string): Promise<RoomMember[]> {
 // 開始すると全員の dies_at（脱落予定時刻）がサーバーで決まる
 export async function startMatch(roomId: string): Promise<void> {
   const { error } = await supabase.rpc('start_match', { p_room_id: roomId });
+  if (error) throw new Error(error.message);
+}
+
+// 試合前のルームから抜ける（ホストが抜けたら次の人がホストになる）
+export async function leaveRoom(roomId: string): Promise<void> {
+  const { error } = await supabase.rpc('leave_room', { p_room_id: roomId });
   if (error) throw new Error(error.message);
 }

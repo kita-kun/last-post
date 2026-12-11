@@ -69,6 +69,12 @@ export default function TitleScreen() {
         </Pressable>
       )}
 
+      <Text style={styles.legal}>
+        <Text onPress={() => router.push('/terms')}>利用規約</Text>
+        {'　・　'}
+        <Text onPress={() => router.push('/privacy')}>プライバシーポリシー</Text>
+      </Text>
+
       {/* 動作確認用：再起動しても同じIDなら、ログインが保たれている */}
       <Text style={styles.debug}>プレイヤーID：{session?.user.id.slice(0, 8)}</Text>
     </View>
@@ -87,4 +93,5 @@ const styles = StyleSheet.create({
   buttonText: { color: '#fff', fontWeight: '700', fontSize: 16 },
   error: { color: '#ff8a8a', textAlign: 'center' },
   debug: { color: '#555', fontSize: 12, marginTop: 32 },
+  legal: { color: '#777', fontSize: 12, textDecorationLine: 'underline', marginTop: 16 },
 });

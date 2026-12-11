@@ -56,6 +56,13 @@ export default function LobbyScreen() {
 
       {message && <Text style={styles.error}>{message}</Text>}
       <Text style={styles.tip}>ひとりで遊ぶときは、ルームを作ってから「NPCを追加」を押してください</Text>
+
+      <Pressable style={styles.rated} onPress={() => router.push('/rated')}>
+        <Text style={styles.buttonText}>⚔ レート対戦（自動マッチング）</Text>
+      </Pressable>
+      <Pressable onPress={() => router.push('/account')} hitSlop={8}>
+        <Text style={styles.accountLink}>アカウント・レート・ランキング</Text>
+      </Pressable>
     </View>
   );
 }
@@ -72,4 +79,6 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   error: { color: '#ff8a8a', textAlign: 'center' },
   tip: { color: '#666', fontSize: 12, textAlign: 'center', marginTop: 16 },
+  rated: { backgroundColor: '#24242f', borderWidth: 1, borderColor: '#f5c542', borderRadius: 8, padding: 14, alignItems: 'center', marginTop: 16 },
+  accountLink: { color: '#999', textAlign: 'center', textDecorationLine: 'underline' },
 });

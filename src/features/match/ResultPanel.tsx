@@ -1,14 +1,16 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { fetchResult, REASON_LABEL, type MatchResult, type ResultPlayer } from './api';
+import { fetchMyRatingChange } from '@/features/rated/api';
 import { RevealSheet } from './RevealSheet';
 
-type Props = { roomId: string; myId: string | undefined; finished: boolean };
+type Props = { roomId: string; myId: string | undefined; finished: boolean; rated?: boolean };
 
 // 試合結果（ルームの状態が「終了」になったら表示）
-export function ResultPanel({ roomId, myId, finished }: Props) {
+export function ResultPanel({ roomId, myId, finished, rated = false }: Props) {
   const [result, setResult] = useState<MatchResult | null>(null);
   const [players, setPlayers] = useState<ResultPlayer[]>([]);
+  const [change, setChange] = useState<{ rating_before: number; rating_after: number; disconnected: boolean } | null>(null);
 
   useEffect(() => {
     if (!finished) return;
@@ -20,10 +22,12 @@ export function ResultPanel({ roomId, myId, finished }: Props) {
         setPlayers(r.players);
       })
       .catch(() => {});
+    // レート対戦なら、自分のレートの変化も読む
+    if (rated && myId) fetchMyRatingChange(roomId, myId).then((c) => !cancelled && setChange(c)).catch(() => {});
     return () => {
       cancelled = true;
     };
-  }, [roomId, finished]);
+  }, [roomId, finished, rated, myId]);
 
   if (!finished) return null;
   if (!result) {
@@ -46,6 +50,12 @@ export function ResultPanel({ roomId, myId, finished }: Props) {
         {REASON_LABEL[result.reason]}
         {winners.length > 0 ? `・勝者：${winners.join('、')}` : '・勝者なし'}
       </Text>
+      {change && (
+        <Text style={[styles.rating, change.rating_after >= change.rating_before ? styles.ratingUp : styles.ratingDown]}>
+          レート {change.rating_before} → {change.rating_after}（{change.rating_after >= change.rating_before ? '+' : ''}
+          {change.rating_after - change.rating_before}）{change.disconnected ? '・切断のため最下位として計算' : ''}
+        </Text>
+      )}
       {players.map((p) => (
         <View key={p.user_id} style={[styles.row, p.user_id === myId && styles.rowMe]}>
           <Text style={styles.rank}>{p.rank}位</Text>
@@ -71,4 +81,7 @@ const styles = StyleSheet.create({
   rank: { color: '#e5484d', width: 40, fontWeight: '800' },
   name: { color: '#fff', flex: 1 },
   remain: { color: '#bbb', fontVariant: ['tabular-nums'] },
+  rating: { textAlign: 'center', fontWeight: '800', marginBottom: 6 },
+  ratingUp: { color: '#46a758' },
+  ratingDown: { color: '#e5484d' },
 });

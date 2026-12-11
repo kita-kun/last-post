@@ -8,13 +8,14 @@ import { LastPostSheet } from '@/features/lastpost/LastPostSheet';
 import { LAST_POST } from '@/features/lastpost/api';
 import { ResultPanel } from '@/features/match/ResultPanel';
 import { useFinalizer } from '@/features/match/useFinalizer';
+import { useHeartbeat } from '@/features/match/useHeartbeat';
 import { NoticeList } from '@/features/notices/NoticeList';
 import { MarketView } from '@/features/market/MarketView';
 import { SearchSheet } from '@/features/market/SearchSheet';
 import { useNotices } from '@/features/notices/useNotices';
 import { addNpc, removeNpc, useNpcDriver, useNpcIds } from '@/features/npc/api';
 import { SUSPICIOUS_LINE, TRUSTED_LINE, useReputation } from '@/features/reputation/useReputation';
-import { startMatch, type Room, type RoomMember } from '@/features/room/api';
+import { leaveRoom, startMatch, type Room, type RoomMember } from '@/features/room/api';
 import { TabBar, type TabKey } from '@/features/room/tabs/TabBar';
 import { useRoom } from '@/features/room/useRoom';
 import { SecretsView } from '@/features/secrets/SecretsView';
@@ -70,6 +71,7 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
   const matchState = useMatchState(room, myId);
   const { phase } = matchState;
   useFinalizer(roomId, room.status, phase);
+  useHeartbeat(roomId, room.status === 'playing');
   // NPCが入っていれば、ホストのアプリがNPCを動かす合図を送る
   useNpcDriver(roomId, room.has_npc && room.host_id === myId && room.status === 'playing');
   const started = phase !== 'waiting';
@@ -115,7 +117,7 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
           <Pressable onPress={goToLobby} hitSlop={12}>
             <Text style={styles.link}>← ロビー</Text>
           </Pressable>
-          <Text style={styles.code}>ROOM {room.code}</Text>
+          <Text style={styles.code}>{room.is_rated ? '⚔ RATED' : `ROOM ${room.code}`}</Text>
           <Text style={styles.statusText}>{statusText}</Text>
         </View>
 
@@ -125,7 +127,7 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
           <LastPostSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} secondsLeft={secondsLeft ?? 0} />
         )}
         {started && !finished && <NoticeList notices={notices} limit={1} />}
-        {finished && tab === 'feed' && <ResultPanel roomId={roomId} myId={myId} finished />}
+        {finished && tab === 'feed' && <ResultPanel roomId={roomId} myId={myId} finished rated={room.is_rated} />}
       </View>
 
       {/* ---- 本体 ---- */}
@@ -141,7 +143,7 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
           </View>
 
           <ScrollView style={[styles.body, tab !== 'status' && styles.hidden]} contentContainerStyle={styles.pad}>
-            {finished && <ResultPanel roomId={roomId} myId={myId} finished />}
+            {finished && <ResultPanel roomId={roomId} myId={myId} finished rated={room.is_rated} />}
             <Text style={styles.section}>あなた</Text>
             <View style={styles.statRow}>
               <Stat label="信用度" value={myId ? rep(myId).trust : 50} good />
@@ -200,7 +202,9 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
             <Text style={styles.profileName}>{myName}</Text>
             <SecretsView roomId={roomId} myId={myId} show="ability" />
             <Text style={styles.section}>戦績・ランキング</Text>
-            <Text style={styles.hint}>レート対戦を作るときに追加します</Text>
+            <Pressable onPress={() => router.push('/account')} hitSlop={8}>
+              <Text style={styles.link}>アカウント・レート・ランキングを見る →</Text>
+            </Pressable>
           </ScrollView>
 
           <TabBar active={tab} onChange={changeTab} badge={badge} />
@@ -278,6 +282,16 @@ function WaitingPanel({ room, roomId, myId, members }: { room: Room; roomId: str
       ) : (
         <Text style={styles.hint}>ホストの開始を待っています…</Text>
       )}
+      <Pressable
+        onPress={() =>
+          leaveRoom(roomId)
+            .then(() => router.replace('/lobby'))
+            .catch((e) => setNpcError(e instanceof Error ? e.message : '抜けられませんでした'))
+        }
+        hitSlop={8}
+      >
+        <Text style={styles.leave}>このルームから抜ける</Text>
+      </Pressable>
     </View>
   );
 }
@@ -326,6 +340,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   hint: { color: '#777', fontSize: 12, lineHeight: 18 },
   link: { color: '#e5484d', padding: 4 },
+  leave: { color: '#888', textAlign: 'center', textDecorationLine: 'underline', marginTop: 4, marginBottom: 8, fontSize: 12 },
   error: { color: '#ff8a8a', textAlign: 'center' },
   red: { color: '#e5484d' },
   green: { color: '#46a758' },
