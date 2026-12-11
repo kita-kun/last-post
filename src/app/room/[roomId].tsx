@@ -1,16 +1,18 @@
 import { router, useLocalSearchParams } from 'expo-router';
-import { useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { AbilitySheet } from '@/features/abilities/AbilitySheet';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { Feed } from '@/features/feed/Feed';
-import { startMatch, type Room } from '@/features/room/api';
-import { SUSPICIOUS_LINE, TRUSTED_LINE, useReputation } from '@/features/reputation/useReputation';
-import { useRoom } from '@/features/room/useRoom';
 import { ResultPanel } from '@/features/match/ResultPanel';
 import { useFinalizer } from '@/features/match/useFinalizer';
 import { NoticeList } from '@/features/notices/NoticeList';
-import { SecretsSheet } from '@/features/secrets/SecretsSheet';
+import { useNotices } from '@/features/notices/useNotices';
+import { SUSPICIOUS_LINE, TRUSTED_LINE, useReputation } from '@/features/reputation/useReputation';
+import { startMatch, type Room, type RoomMember } from '@/features/room/api';
+import { TabBar, type TabKey } from '@/features/room/tabs/TabBar';
+import { useRoom } from '@/features/room/useRoom';
+import { SecretsView } from '@/features/secrets/SecretsView';
 import { StealSheet } from '@/features/steal/StealSheet';
 import { MatchTimer, useMatchState } from '@/features/time/MatchTimer';
 import { TimePanel } from '@/features/time/TimePanel';
@@ -21,10 +23,12 @@ function goToLobby() {
   else router.replace('/lobby');
 }
 
-// ルーム画面：上にルーム情報と残り時間、下に LAST FEED
+// ルーム画面
+//   試合前：参加者・開始ボタン・フィード
+//   試合中・試合後：上部に残り時間（または結果）、下部に5つのタブ
 export default function RoomScreen() {
   const { roomId } = useLocalSearchParams<{ roomId: string }>();
-  const { session } = useAuth();
+  const { session, nickname } = useAuth();
   const { room, members, loading, error } = useRoom(roomId);
   const myId = session?.user.id;
 
@@ -46,27 +50,147 @@ export default function RoomScreen() {
     );
   }
 
-  return <RoomContent room={room} roomId={roomId} myId={myId} members={members} />;
+  return <RoomContent room={room} roomId={roomId} myId={myId} myName={nickname} members={members} />;
 }
 
 type ContentProps = {
   room: Room;
   roomId: string;
   myId: string | undefined;
-  members: { user_id: string; nickname: string }[];
+  myName: string | null;
+  members: RoomMember[];
 };
 
-function RoomContent({ room, roomId, myId, members }: ContentProps) {
+function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
   const matchState = useMatchState(room, myId);
   const { phase } = matchState;
   useFinalizer(roomId, room.status, phase);
+  const started = phase !== 'waiting';
   const finished = room.status === 'finished';
-  // 信用度・疑惑度（公開情報）
-  const rep = useReputation(roomId, room.seconds_per_game_minute, phase !== 'waiting');
+
+  // 画面全体で1回だけ読み込むもの（タブをまたいで共有）
+  const rep = useReputation(roomId, room.seconds_per_game_minute, started);
+  const notices = useNotices(roomId, started);
   const suspiciousIds = members.filter((m) => rep(m.user_id).suspicion >= SUSPICIOUS_LINE).map((m) => m.user_id);
+
+  const [tab, setTab] = useState<TabKey>('feed');
+
+  // 新しい通知が来たら、INVESTIGATE タブに印を付ける
+  const [badge, setBadge] = useState<TabKey | null>(null);
+  const lastNoticeId = useRef<number | null>(null);
+  useEffect(() => {
+    const latest = notices[0]?.id ?? null;
+    if (lastNoticeId.current !== null && latest !== null && latest !== lastNoticeId.current && tab !== 'investigate') {
+      setBadge('investigate');
+    }
+    lastNoticeId.current = latest;
+  }, [notices, tab]);
+
+  function changeTab(k: TabKey) {
+    setTab(k);
+    if (k === badge) setBadge(null);
+  }
+
+  const statusText =
+    phase === 'waiting' ? '開始待ち' : phase === 'finished' ? '試合終了' : phase === 'dead' ? '試合中（脱落）' : '試合中';
+
+  return (
+    <View style={styles.container}>
+      {/* ---- 上部：いつも見える部分 ---- */}
+      <View style={styles.header}>
+        <View style={styles.top}>
+          <Pressable onPress={goToLobby} hitSlop={12}>
+            <Text style={styles.link}>← ロビー</Text>
+          </Pressable>
+          <Text style={styles.code}>ROOM {room.code}</Text>
+          <Text style={styles.statusText}>{statusText}</Text>
+        </View>
+
+        {!started && <WaitingPanel room={room} roomId={roomId} myId={myId} members={members} />}
+        {started && !finished && <MatchTimer room={room} state={matchState} />}
+        {started && !finished && <NoticeList notices={notices} limit={1} />}
+        {finished && tab === 'feed' && <ResultPanel roomId={roomId} myId={myId} finished />}
+      </View>
+
+      {/* ---- 本体 ---- */}
+      {!started ? (
+        <View style={styles.body}>
+          <Feed roomId={roomId} myId={myId} phase={phase} isTrusted={() => false} />
+        </View>
+      ) : (
+        <>
+          {/* 5つのタブは読み込んだまま、見えるものだけ切り替える（購読や入力中の文を保つため） */}
+          <View style={[styles.body, tab !== 'feed' && styles.hidden]}>
+            <Feed roomId={roomId} myId={myId} phase={phase} isTrusted={(id) => rep(id).trust >= TRUSTED_LINE} />
+          </View>
+
+          <ScrollView style={[styles.body, tab !== 'status' && styles.hidden]} contentContainerStyle={styles.pad}>
+            {finished && <ResultPanel roomId={roomId} myId={myId} finished />}
+            <Text style={styles.section}>あなた</Text>
+            <View style={styles.statRow}>
+              <Stat label="信用度" value={myId ? rep(myId).trust : 50} good />
+              <Stat label="疑惑度" value={myId ? rep(myId).suspicion : 0} />
+            </View>
+            <Text style={styles.section}>プレイヤー</Text>
+            {members.map((m) => {
+              const r = rep(m.user_id);
+              return (
+                <View key={m.user_id} style={styles.playerRow}>
+                  <Text style={styles.playerName}>
+                    {m.user_id === room.host_id ? '★ ' : ''}
+                    {m.nickname}
+                    {m.user_id === myId ? '（あなた）' : ''}
+                  </Text>
+                  <Text style={styles.playerStat}>信 {r.trust}</Text>
+                  <Text style={[styles.playerStat, r.suspicion >= SUSPICIOUS_LINE && styles.red]}>
+                    疑 {r.suspicion}
+                    {r.suspicion >= SUSPICIOUS_LINE ? ' ⚠' : ''}
+                  </Text>
+                </View>
+              );
+            })}
+            <Text style={styles.hint}>
+              信用度{TRUSTED_LINE}以上の人の投稿には「✓ 信頼」が付きます。疑惑度{SUSPICIOUS_LINE}以上（⚠）の人は、手がかりなしで時間強奪の対象にできます。他の人の残り時間は非公開です。
+            </Text>
+            <View style={styles.actions}>
+              <StealSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} suspiciousIds={suspiciousIds} />
+            </View>
+          </ScrollView>
+
+          <ScrollView style={[styles.body, tab !== 'investigate' && styles.hidden]} contentContainerStyle={styles.pad}>
+            <View style={styles.actions}>
+              <AbilitySheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
+            </View>
+            <SecretsView roomId={roomId} myId={myId} show="secrets" />
+            <Text style={styles.section}>通知</Text>
+            {notices.length === 0 ? <Text style={styles.hint}>通知はありません</Text> : <NoticeList notices={notices} limit={10} />}
+          </ScrollView>
+
+          <ScrollView style={[styles.body, tab !== 'market' && styles.hidden]} contentContainerStyle={styles.pad}>
+            <Text style={styles.section}>時間取引</Text>
+            <TimePanel roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} active={started} historyLimit={20} />
+            <Text style={styles.section}>情報売買</Text>
+            <Text style={styles.hint}>準備中（売買の方法と価格の決め方が決まったら追加します）</Text>
+          </ScrollView>
+
+          <ScrollView style={[styles.body, tab !== 'profile' && styles.hidden]} contentContainerStyle={styles.pad}>
+            <Text style={styles.profileName}>{myName}</Text>
+            <SecretsView roomId={roomId} myId={myId} show="ability" />
+            <Text style={styles.section}>戦績・ランキング</Text>
+            <Text style={styles.hint}>レート対戦を作るときに追加します</Text>
+          </ScrollView>
+
+          <TabBar active={tab} onChange={changeTab} badge={badge} />
+        </>
+      )}
+    </View>
+  );
+}
+
+// 試合前：参加者と開始ボタン
+function WaitingPanel({ room, roomId, myId, members }: { room: Room; roomId: string; myId: string | undefined; members: RoomMember[] }) {
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
-
   const isHost = room.host_id === myId;
   const enough = members.length >= room.min_players;
 
@@ -82,21 +206,10 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
     }
   }
 
-  const statusText =
-    phase === 'waiting' ? '開始待ち' : phase === 'finished' ? '試合終了' : phase === 'dead' ? '試合中（脱落）' : '試合中';
-
-
   return (
-    <View style={styles.container}>
-      <View style={styles.top}>
-        <Pressable onPress={goToLobby} hitSlop={12}>
-          <Text style={styles.link}>← ロビー</Text>
-        </Pressable>
-        <Text style={styles.code}>ROOM {room.code}</Text>
-      </View>
-
+    <View>
       <Text style={styles.label}>
-        参加者 {members.length} / {room.max_players}・{statusText}
+        参加者 {members.length} / {room.max_players}
       </Text>
       <View style={styles.chips}>
         {members.map((m) => (
@@ -105,73 +218,65 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
               {m.user_id === room.host_id ? '★ ' : ''}
               {m.nickname}
             </Text>
-            {phase !== 'waiting' && (
-              <Text style={[styles.chipRep, rep(m.user_id).suspicion >= SUSPICIOUS_LINE && styles.chipSus]}>
-                信{rep(m.user_id).trust}・疑{rep(m.user_id).suspicion}
-              </Text>
-            )}
           </View>
         ))}
       </View>
-
-      {phase === 'waiting' &&
-        (isHost ? (
-          <View style={styles.startBox}>
-            <Pressable
-              style={[styles.startButton, (!enough || starting) && styles.disabled]}
-              disabled={!enough || starting}
-              onPress={onStart}
-            >
-              <Text style={styles.startText}>試合開始</Text>
-            </Pressable>
-            {!enough && <Text style={styles.hint}>開始には{room.min_players}人以上が必要です</Text>}
-            {startError && <Text style={styles.error}>{startError}</Text>}
-          </View>
-        ) : (
-          <Text style={styles.hint}>ホストの開始を待っています…</Text>
-        ))}
-
-      <ResultPanel roomId={roomId} myId={myId} finished={finished} />
-      {!finished && <MatchTimer room={room} state={matchState} />}
-      <NoticeList roomId={roomId} active={phase !== 'waiting'} />
-      {phase !== 'waiting' && !finished && (
-        <View style={styles.actions}>
-          <SecretsSheet roomId={roomId} myId={myId} active />
-          <AbilitySheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
-          <StealSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} suspiciousIds={suspiciousIds} />
+      {isHost ? (
+        <View style={styles.startBox}>
+          <Pressable style={[styles.startButton, (!enough || starting) && styles.disabled]} disabled={!enough || starting} onPress={onStart}>
+            <Text style={styles.startText}>試合開始</Text>
+          </Pressable>
+          {!enough && <Text style={styles.hint}>開始には{room.min_players}人以上が必要です</Text>}
+          {startError && <Text style={styles.error}>{startError}</Text>}
         </View>
+      ) : (
+        <Text style={styles.hint}>ホストの開始を待っています…</Text>
       )}
-      <TimePanel
-        roomId={roomId}
-        myId={myId}
-        members={members}
-        alive={phase === 'alive'}
-        active={phase !== 'waiting'}
-      />
+    </View>
+  );
+}
 
-      <Feed roomId={roomId} myId={myId} phase={phase} isTrusted={(id) => rep(id).trust >= TRUSTED_LINE} />
+function Stat({ label, value, good }: { label: string; value: number; good?: boolean }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statLabel}>{label}</Text>
+      <Text style={[styles.statValue, good ? value >= TRUSTED_LINE && styles.green : value >= SUSPICIOUS_LINE && styles.red]}>{value}</Text>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0f', padding: 16, paddingTop: 60 },
+  container: { flex: 1, backgroundColor: '#0b0b0f', paddingTop: 52 },
   center: { flex: 1, backgroundColor: '#0b0b0f', alignItems: 'center', justifyContent: 'center', gap: 16 },
-  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  code: { color: '#fff', fontSize: 18, fontWeight: '800', letterSpacing: 3 },
-  label: { color: '#999', fontSize: 12, marginTop: 12 },
+  header: { paddingHorizontal: 16 },
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 },
+  code: { color: '#fff', fontSize: 16, fontWeight: '800', letterSpacing: 3 },
+  statusText: { color: '#888', fontSize: 12 },
+  body: { flex: 1, paddingHorizontal: 16 },
+  hidden: { display: 'none' },
+  pad: { paddingBottom: 24, gap: 10 },
+  section: { color: '#e5484d', fontWeight: '800', letterSpacing: 2, fontSize: 12, marginTop: 8 },
+  statRow: { flexDirection: 'row', gap: 10 },
+  stat: { flex: 1, backgroundColor: '#15151c', borderRadius: 12, padding: 14 },
+  statLabel: { color: '#888', fontSize: 12 },
+  statValue: { color: '#fff', fontSize: 32, fontWeight: '800' },
+  playerRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: '#1d1d26' },
+  playerName: { color: '#fff', flex: 1 },
+  playerStat: { color: '#aaa', width: 64, textAlign: 'right', fontVariant: ['tabular-nums'] },
+  profileName: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  label: { color: '#999', fontSize: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 8 },
   chip: { backgroundColor: '#1d1d26', borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 },
   chipMe: { borderWidth: 1, borderColor: '#e5484d' },
   chipText: { color: '#ddd', fontSize: 13 },
-  chipRep: { color: '#888', fontSize: 10 },
-  chipSus: { color: '#e5484d', fontWeight: '700' },
   startBox: { gap: 6, marginBottom: 8 },
-  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   startButton: { backgroundColor: '#e5484d', borderRadius: 8, padding: 14, alignItems: 'center' },
   startText: { color: '#fff', fontWeight: '800', fontSize: 16, letterSpacing: 2 },
   disabled: { opacity: 0.4 },
-  hint: { color: '#888', textAlign: 'center', fontSize: 12, marginBottom: 8 },
+  hint: { color: '#777', fontSize: 12, lineHeight: 18 },
   link: { color: '#e5484d', padding: 4 },
   error: { color: '#ff8a8a', textAlign: 'center' },
+  red: { color: '#e5484d' },
+  green: { color: '#46a758' },
 });

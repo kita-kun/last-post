@@ -4,13 +4,20 @@ import { reasonLabel, transferTime } from './api';
 import { useTimeLedger } from './useTimeLedger';
 
 type Member = { user_id: string; nickname: string };
-type Props = { roomId: string; myId: string | undefined; members: Member[]; alive: boolean; active: boolean };
+type Props = {
+  roomId: string;
+  myId: string | undefined;
+  members: Member[];
+  alive: boolean;
+  active: boolean;
+  historyLimit?: number; // 履歴を何件まで表示するか
+};
 
 const AMOUNTS = [1, 3, 5];
 
 // 時間の履歴（直近3件）と、時間譲渡のボタン
 // 譲渡の操作は、下からせり出すシート（Modal）で行う。狭いスマホ画面でも他の表示と場所を取り合わない
-export function TimePanel({ roomId, myId, members, alive, active }: Props) {
+export function TimePanel({ roomId, myId, members, alive, active, historyLimit = 3 }: Props) {
   const entries = useTimeLedger(roomId, active);
   const [open, setOpen] = useState(false);
   const [target, setTarget] = useState<string | null>(null);
@@ -50,7 +57,8 @@ export function TimePanel({ roomId, myId, members, alive, active }: Props) {
     <View style={styles.box}>
       <View style={styles.headRow}>
         <View style={styles.entries}>
-          {entries.slice(0, 3).map((e) => (
+          {entries.length === 0 && <Text style={styles.done}>まだ時間の増減はありません</Text>}
+          {entries.slice(0, historyLimit).map((e) => (
             <Text key={e.id} style={[styles.entry, e.delta_game_minutes > 0 ? styles.plus : styles.minus]}>
               {e.delta_game_minutes > 0 ? '+' : ''}
               {Number(e.delta_game_minutes)}分 {reasonLabel(e.reason)}
@@ -111,9 +119,9 @@ export function TimePanel({ roomId, myId, members, alive, active }: Props) {
 
 const styles = StyleSheet.create({
   box: { marginBottom: 8 },
-  headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  headRow: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'space-between', gap: 8 },
   entries: { flex: 1, gap: 2 },
-  entry: { fontSize: 12 },
+  entry: { fontSize: 13, paddingVertical: 2 },
   plus: { color: '#46a758' },
   minus: { color: '#e5484d' },
   done: { color: '#ddd', fontSize: 12 },
