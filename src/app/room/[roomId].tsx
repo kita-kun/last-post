@@ -5,6 +5,8 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { Feed } from '@/features/feed/Feed';
 import { startMatch, type Room } from '@/features/room/api';
 import { useRoom } from '@/features/room/useRoom';
+import { ResultPanel } from '@/features/match/ResultPanel';
+import { useFinalizer } from '@/features/match/useFinalizer';
 import { NoticeList } from '@/features/notices/NoticeList';
 import { SecretsSheet } from '@/features/secrets/SecretsSheet';
 import { StealSheet } from '@/features/steal/StealSheet';
@@ -56,6 +58,8 @@ type ContentProps = {
 function RoomContent({ room, roomId, myId, members }: ContentProps) {
   const matchState = useMatchState(room, myId);
   const { phase } = matchState;
+  useFinalizer(roomId, room.status, phase);
+  const finished = room.status === 'finished';
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
@@ -78,7 +82,7 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
     phase === 'waiting' ? '開始待ち' : phase === 'finished' ? '試合終了' : phase === 'dead' ? '試合中（脱落）' : '試合中';
 
   const lockedReason =
-    phase === 'dead' ? '残り時間がなくなりました。投稿できません。' : phase === 'finished' ? '試合は終了しました。' : null;
+    phase === 'finished' ? '試合は終了しました。' : phase === 'dead' ? '残り時間がなくなりました。投稿できません。' : null;
 
   return (
     <View style={styles.container}>
@@ -120,9 +124,10 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
           <Text style={styles.hint}>ホストの開始を待っています…</Text>
         ))}
 
-      <MatchTimer room={room} state={matchState} />
+      <ResultPanel roomId={roomId} myId={myId} finished={finished} />
+      {!finished && <MatchTimer room={room} state={matchState} />}
       <NoticeList roomId={roomId} active={phase !== 'waiting'} />
-      {phase !== 'waiting' && (
+      {phase !== 'waiting' && !finished && (
         <View style={styles.actions}>
           <SecretsSheet roomId={roomId} myId={myId} active />
           <StealSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
