@@ -1,44 +1,111 @@
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
-import { createPost, POST_MAX_LENGTH, type Post } from './api';
+import { ACTION_COST } from '@/features/time/api';
 import { useServerNow } from '@/features/time/useServerNow';
+import { createPost, POST_MAX_LENGTH, reportPost, repost, setBlock, toggleLike, type Post } from './api';
+import { CommentsSheet } from './CommentsSheet';
+import { PostCard } from './PostCard';
+import { PostMenu } from './PostMenu';
 import { useFeed } from './useFeed';
 
-// lockedReason があるときは投稿欄を閉じる（表示のため。本当の判定はサーバーが行う）
-// anonymousCost があるときは匿名投稿を選べる（試合中のみ）
-type Props = {
-  roomId: string;
-  myId: string | undefined;
-  lockedReason?: string | null;
-  anonymousCost?: number | null;
-};
+export type FeedPhase = 'waiting' | 'alive' | 'dead' | 'finished';
+type Props = { roomId: string; myId: string | undefined; phase: FeedPhase };
+
+// フィードに並べる1行：投稿そのもの、または「〇〇が拡散」
+type FeedItem = { key: string; post: Post; repostedBy?: string; at: string };
 
 // LAST FEED：投稿一覧と投稿欄
-export function Feed({ roomId, myId, lockedReason, anonymousCost }: Props) {
-  const { posts, error } = useFeed(roomId);
+export function Feed({ roomId, myId, phase }: Props) {
+  const { posts, reposts, likedIds, setLikedIds, blockedIds, setBlockedIds, error } = useFeed(roomId, myId);
   const [text, setText] = useState('');
+  const [anonymous, setAnonymous] = useState(false);
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
-  const [anonymous, setAnonymous] = useState(false);
-  const listRef = useRef<FlatList<Post>>(null);
+  const [commentsFor, setCommentsFor] = useState<Post | null>(null);
+  const [menuFor, setMenuFor] = useState<Post | null>(null);
+  const listRef = useRef<FlatList<FeedItem>>(null);
   const now = useServerNow(1000);
 
-  // 拡散中の投稿を一番上に、それ以外は時系列
+  const canAct = phase === 'waiting' || phase === 'alive'; // いいね・コメントなど
+  const playingAlive = phase === 'alive'; // コストのかかる操作（匿名・拡散）
+  const lockedReason =
+    phase === 'finished' ? '試合は終了しました。' : phase === 'dead' ? '残り時間がなくなりました。投稿できません。' : null;
+
   const isBoosted = (p: Post) => p.boosted_until !== null && new Date(p.boosted_until).getTime() > now;
-  const boosted = posts.filter(isBoosted);
-  const ordered = [...boosted, ...posts.filter((p) => !isBoosted(p))];
+
+  // 投稿と拡散を時刻順に混ぜ、ブロック中の人の分を除く
+  const items = useMemo(() => {
+    const byId = new Map(posts.map((p) => [p.id, p]));
+    const visible = (p: Post) => !(p.author_id && blockedIds.includes(p.author_id));
+    const list: FeedItem[] = [
+      ...posts.filter(visible).map((p) => ({ key: `p${p.id}`, post: p, at: p.created_at })),
+      ...reposts
+        .filter((r) => !blockedIds.includes(r.user_id))
+        .flatMap((r) => {
+          const p = byId.get(r.post_id);
+          return p && visible(p) && !p.hidden ? [{ key: `r${r.id}`, post: p, repostedBy: r.nickname, at: r.created_at }] : [];
+        }),
+    ].sort((a, b) => new Date(a.at).getTime() - new Date(b.at).getTime());
+    return list;
+  }, [posts, reposts, blockedIds]);
+
+  // インフルエンサーが拡散中（🔥）の投稿：フィードの上に固定して表示する（最大2件）
+  const pinned = posts
+    .filter((p) => isBoosted(p) && !p.hidden && !(p.author_id && blockedIds.includes(p.author_id)))
+    .slice(-2);
+
+  // 操作の共通処理：失敗したらサーバーの理由を表示
+  async function run(action: () => Promise<unknown>, done?: string) {
+    setMessage(null);
+    try {
+      await action();
+      if (done) setMessage(done);
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : '操作できませんでした');
+    }
+  }
 
   async function onSend() {
     setSending(true);
-    setMessage(null);
-    try {
-      await createPost(roomId, text, anonymous && anonymousCost != null);
+    await run(async () => {
+      await createPost(roomId, text, anonymous && playingAlive);
       setText(''); // 投稿は、リアルタイム配信で自分の画面にも届く
-    } catch (e) {
-      setMessage(e instanceof Error ? e.message : '投稿に失敗しました');
-    } finally {
-      setSending(false);
+    });
+    setSending(false);
+  }
+
+  function onLike(p: Post) {
+    run(async () => {
+      const liked = await toggleLike(p.id);
+      setLikedIds((prev) => (liked ? [...prev, p.id] : prev.filter((id) => id !== p.id)));
+    });
+  }
+
+  function onRepost(p: Post) {
+    if (!playingAlive) {
+      setMessage('拡散は試合中だけ使えます');
+      return;
     }
+    run(() => repost(p.id), `拡散しました（${ACTION_COST.repost}分消費）`);
+  }
+
+  function onReport(p: Post, reason: 'inappropriate' | 'other') {
+    setMenuFor(null);
+    run(async () => {
+      const hidden = await reportPost(p.id, reason);
+      setMessage(hidden ? '通報しました。過半数に達したため非表示になりました' : '通報しました');
+    });
+  }
+
+  function onToggleBlock(p: Post) {
+    setMenuFor(null);
+    if (!p.author_id) return;
+    const target = p.author_id;
+    const next = !blockedIds.includes(target);
+    run(async () => {
+      await setBlock(target, next);
+      setBlockedIds((prev) => (next ? [...prev, target] : prev.filter((id) => id !== target)));
+    }, next ? `${p.display_name} をブロックしました` : 'ブロックを解除しました');
   }
 
   const disabled = sending || text.trim() === '';
@@ -52,38 +119,53 @@ export function Feed({ roomId, myId, lockedReason, anonymousCost }: Props) {
       <Text style={styles.header}>LAST FEED</Text>
       {error && <Text style={styles.error}>{error}</Text>}
 
+      {pinned.map((p) => (
+        <PostCard
+          key={`pin${p.id}`}
+          post={p}
+          mine={p.author_id !== null && p.author_id === myId}
+          liked={likedIds.includes(p.id)}
+          hot
+          canAct={canAct}
+          onLike={() => onLike(p)}
+          onComments={() => setCommentsFor(p)}
+          onRepost={() => onRepost(p)}
+          onMenu={() => setMenuFor(p)}
+        />
+      ))}
+
       <FlatList
         ref={listRef}
         style={styles.list}
-        data={ordered}
-        keyExtractor={(p) => String(p.id)}
+        data={items}
+        keyExtractor={(i) => i.key}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
         ListEmptyComponent={<Text style={styles.empty}>まだ投稿はありません</Text>}
-        renderItem={({ item }) => {
-          const mine = item.author_id !== null && item.author_id === myId;
-          const hot = isBoosted(item);
-          return (
-            <View style={[styles.post, mine && styles.postMine, hot && styles.postHot]}>
-              {hot && <Text style={styles.hotBadge}>🔥 拡散中</Text>}
-              <View style={styles.postHead}>
-                <Text style={styles.author}>{item.is_anonymous ? '匿名' : item.display_name}</Text>
-                <Text style={styles.time}>{new Date(item.created_at).toLocaleTimeString('ja-JP')}</Text>
-              </View>
-              <Text style={styles.body}>{item.body}</Text>
-            </View>
-          );
-        }}
+        renderItem={({ item }) => (
+          <PostCard
+            post={item.post}
+            repostedBy={item.repostedBy}
+            mine={item.post.author_id !== null && item.post.author_id === myId}
+            liked={likedIds.includes(item.post.id)}
+            hot={false}
+            canAct={canAct}
+            onLike={() => onLike(item.post)}
+            onComments={() => setCommentsFor(item.post)}
+            onRepost={() => onRepost(item.post)}
+            onMenu={() => setMenuFor(item.post)}
+          />
+        )}
       />
 
-      {message && <Text style={styles.error}>{message}</Text>}
+      {message && <Text style={styles.message}>{message}</Text>}
       {lockedReason ? (
         <Text style={styles.locked}>{lockedReason}</Text>
       ) : (
         <>
-          {anonymousCost != null && (
+          {playingAlive && (
             <Pressable style={styles.anonRow} onPress={() => setAnonymous((v) => !v)}>
               <View style={[styles.checkbox, anonymous && styles.checkboxOn]} />
-              <Text style={styles.anonText}>匿名で投稿する（{anonymousCost}分消費）</Text>
+              <Text style={styles.anonText}>匿名で投稿する（{ACTION_COST.anonymous_post}分消費）</Text>
             </Pressable>
           )}
           <View style={styles.composer}>
@@ -105,6 +187,21 @@ export function Feed({ roomId, myId, lockedReason, anonymousCost }: Props) {
           </Text>
         </>
       )}
+
+      <CommentsSheet
+        post={commentsFor ? (posts.find((p) => p.id === commentsFor.id) ?? commentsFor) : null}
+        canComment={canAct}
+        anonymousCost={playingAlive ? ACTION_COST.anonymous_comment : null}
+        onClose={() => setCommentsFor(null)}
+      />
+      <PostMenu
+        post={menuFor}
+        myId={myId}
+        blocked={menuFor?.author_id ? blockedIds.includes(menuFor.author_id) : false}
+        onReport={onReport}
+        onToggleBlock={onToggleBlock}
+        onClose={() => setMenuFor(null)}
+      />
     </KeyboardAvoidingView>
   );
 }
@@ -114,14 +211,6 @@ const styles = StyleSheet.create({
   header: { color: '#e5484d', fontWeight: '800', letterSpacing: 3, marginBottom: 8 },
   list: { flex: 1 },
   empty: { color: '#555', textAlign: 'center', marginTop: 24 },
-  post: { backgroundColor: '#15151c', borderRadius: 10, padding: 12, marginBottom: 8 },
-  postMine: { borderLeftWidth: 3, borderLeftColor: '#e5484d' },
-  postHot: { borderWidth: 1, borderColor: '#f5a542', backgroundColor: '#2a1d10' },
-  hotBadge: { color: '#f5a542', fontSize: 11, fontWeight: '800', marginBottom: 4 },
-  postHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
-  author: { color: '#fff', fontWeight: '700' },
-  time: { color: '#666', fontSize: 12 },
-  body: { color: '#ddd', fontSize: 15, lineHeight: 21 },
   composer: { flexDirection: 'row', gap: 8, alignItems: 'flex-end', marginTop: 8 },
   input: { flex: 1, borderWidth: 1, borderColor: '#333', borderRadius: 8, padding: 10, color: '#fff', fontSize: 15, maxHeight: 100 },
   send: { backgroundColor: '#e5484d', borderRadius: 8, paddingVertical: 12, paddingHorizontal: 16 },
@@ -129,6 +218,7 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   counter: { color: '#555', fontSize: 11, textAlign: 'right', marginTop: 4 },
   error: { color: '#ff8a8a', textAlign: 'center', marginVertical: 4 },
+  message: { color: '#ddd', textAlign: 'center', marginVertical: 4, fontSize: 12 },
   anonRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
   checkbox: { width: 18, height: 18, borderRadius: 4, borderWidth: 1, borderColor: '#666' },
   checkboxOn: { backgroundColor: '#e5484d', borderColor: '#e5484d' },

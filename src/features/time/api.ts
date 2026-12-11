@@ -3,6 +3,8 @@ import { supabase } from '@/lib/supabase';
 // 行動の時間コスト（表示用）。正式な値はサーバーの action_cost 関数が持っていて、支払いもサーバーが行う
 export const ACTION_COST = {
   anonymous_post: 1,
+  anonymous_comment: 1,
+  repost: 1,
 } as const;
 
 // 時間譲渡：自分の時間を他のプレイヤーに渡す（生存チェック・残り時間チェックはサーバー）
@@ -29,6 +31,10 @@ export function reasonLabel(reason: string): string {
   switch (reason) {
     case 'anonymous_post':
       return '匿名投稿';
+    case 'anonymous_comment':
+      return '匿名コメント';
+    case 'repost':
+      return '拡散';
     case 'transfer_out':
       return '時間を渡した';
     case 'transfer_in':

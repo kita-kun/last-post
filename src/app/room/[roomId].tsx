@@ -11,7 +11,6 @@ import { useFinalizer } from '@/features/match/useFinalizer';
 import { NoticeList } from '@/features/notices/NoticeList';
 import { SecretsSheet } from '@/features/secrets/SecretsSheet';
 import { StealSheet } from '@/features/steal/StealSheet';
-import { ACTION_COST } from '@/features/time/api';
 import { MatchTimer, useMatchState } from '@/features/time/MatchTimer';
 import { TimePanel } from '@/features/time/TimePanel';
 
@@ -82,8 +81,6 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
   const statusText =
     phase === 'waiting' ? '開始待ち' : phase === 'finished' ? '試合終了' : phase === 'dead' ? '試合中（脱落）' : '試合中';
 
-  const lockedReason =
-    phase === 'finished' ? '試合は終了しました。' : phase === 'dead' ? '残り時間がなくなりました。投稿できません。' : null;
 
   return (
     <View style={styles.container}>
@@ -143,12 +140,7 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
         active={phase !== 'waiting'}
       />
 
-      <Feed
-        roomId={roomId}
-        myId={myId}
-        lockedReason={lockedReason}
-        anonymousCost={phase === 'alive' ? ACTION_COST.anonymous_post : null}
-      />
+      <Feed roomId={roomId} myId={myId} phase={phase} />
     </View>
   );
 }
