@@ -4,21 +4,28 @@ import { createPost, POST_MAX_LENGTH, type Post } from './api';
 import { useFeed } from './useFeed';
 
 // lockedReason があるときは投稿欄を閉じる（表示のため。本当の判定はサーバーが行う）
-type Props = { roomId: string; myId: string | undefined; lockedReason?: string | null };
+// anonymousCost があるときは匿名投稿を選べる（試合中のみ）
+type Props = {
+  roomId: string;
+  myId: string | undefined;
+  lockedReason?: string | null;
+  anonymousCost?: number | null;
+};
 
 // LAST FEED：投稿一覧と投稿欄
-export function Feed({ roomId, myId, lockedReason }: Props) {
+export function Feed({ roomId, myId, lockedReason, anonymousCost }: Props) {
   const { posts, error } = useFeed(roomId);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [anonymous, setAnonymous] = useState(false);
   const listRef = useRef<FlatList<Post>>(null);
 
   async function onSend() {
     setSending(true);
     setMessage(null);
     try {
-      await createPost(roomId, text);
+      await createPost(roomId, text, anonymous && anonymousCost != null);
       setText(''); // 投稿は、リアルタイム配信で自分の画面にも届く
     } catch (e) {
       setMessage(e instanceof Error ? e.message : '投稿に失敗しました');
@@ -64,6 +71,12 @@ export function Feed({ roomId, myId, lockedReason }: Props) {
         <Text style={styles.locked}>{lockedReason}</Text>
       ) : (
         <>
+          {anonymousCost != null && (
+            <Pressable style={styles.anonRow} onPress={() => setAnonymous((v) => !v)}>
+              <View style={[styles.checkbox, anonymous && styles.checkboxOn]} />
+              <Text style={styles.anonText}>匿名で投稿する（{anonymousCost}分消費）</Text>
+            </Pressable>
+          )}
           <View style={styles.composer}>
             <TextInput
               style={styles.input}
@@ -105,5 +118,9 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   counter: { color: '#555', fontSize: 11, textAlign: 'right', marginTop: 4 },
   error: { color: '#ff8a8a', textAlign: 'center', marginVertical: 4 },
+  anonRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 8 },
+  checkbox: { width: 18, height: 18, borderRadius: 4, borderWidth: 1, borderColor: '#666' },
+  checkboxOn: { backgroundColor: '#e5484d', borderColor: '#e5484d' },
+  anonText: { color: '#bbb', fontSize: 13 },
   locked: { color: '#888', textAlign: 'center', padding: 16, borderTopWidth: 1, borderTopColor: '#222', marginTop: 8 },
 });

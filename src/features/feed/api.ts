@@ -26,8 +26,12 @@ export async function fetchPosts(roomId: string): Promise<Post[]> {
 }
 
 // 投稿：サーバー関数 create_post に依頼する
-// （参加者か・文字数・残り時間・連投はすべてサーバーが判定する）
-export async function createPost(roomId: string, body: string): Promise<void> {
-  const { error } = await supabase.rpc('create_post', { p_room_id: roomId, p_body: body });
+// （参加者か・文字数・残り時間・連投・匿名投稿のコスト支払いは、すべてサーバーが判定する）
+export async function createPost(roomId: string, body: string, anonymous = false): Promise<void> {
+  const { error } = await supabase.rpc('create_post', {
+    p_room_id: roomId,
+    p_body: body,
+    p_is_anonymous: anonymous,
+  });
   if (error) throw new Error(error.message);
 }

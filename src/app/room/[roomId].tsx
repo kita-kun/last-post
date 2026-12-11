@@ -5,7 +5,16 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { Feed } from '@/features/feed/Feed';
 import { startMatch, type Room } from '@/features/room/api';
 import { useRoom } from '@/features/room/useRoom';
+import { SecretsSheet } from '@/features/secrets/SecretsSheet';
+import { ACTION_COST } from '@/features/time/api';
 import { MatchTimer, useMatchState } from '@/features/time/MatchTimer';
+import { TimePanel } from '@/features/time/TimePanel';
+
+// ロビーへ戻る。履歴があれば戻り、なければ（再読み込み後・アプリ再起動後など）ロビーを開く
+function goToLobby() {
+  if (router.canGoBack()) router.back();
+  else router.replace('/lobby');
+}
 
 // ルーム画面：上にルーム情報と残り時間、下に LAST FEED
 export default function RoomScreen() {
@@ -25,7 +34,7 @@ export default function RoomScreen() {
     return (
       <View style={styles.center}>
         <Text style={styles.error}>{error ?? 'ルームが見つかりません'}</Text>
-        <Pressable onPress={() => router.back()}>
+        <Pressable onPress={goToLobby} hitSlop={12}>
           <Text style={styles.link}>ロビーに戻る</Text>
         </Pressable>
       </View>
@@ -72,7 +81,7 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
   return (
     <View style={styles.container}>
       <View style={styles.top}>
-        <Pressable onPress={() => router.back()}>
+        <Pressable onPress={goToLobby} hitSlop={12}>
           <Text style={styles.link}>← ロビー</Text>
         </Pressable>
         <Text style={styles.code}>ROOM {room.code}</Text>
@@ -110,8 +119,21 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
         ))}
 
       <MatchTimer room={room} state={matchState} />
+      <SecretsSheet roomId={roomId} myId={myId} active={phase !== 'waiting'} />
+      <TimePanel
+        roomId={roomId}
+        myId={myId}
+        members={members}
+        alive={phase === 'alive'}
+        active={phase !== 'waiting'}
+      />
 
-      <Feed roomId={roomId} myId={myId} lockedReason={lockedReason} />
+      <Feed
+        roomId={roomId}
+        myId={myId}
+        lockedReason={lockedReason}
+        anonymousCost={phase === 'alive' ? ACTION_COST.anonymous_post : null}
+      />
     </View>
   );
 }
