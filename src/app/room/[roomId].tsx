@@ -9,6 +9,8 @@ import { LAST_POST } from '@/features/lastpost/api';
 import { ResultPanel } from '@/features/match/ResultPanel';
 import { useFinalizer } from '@/features/match/useFinalizer';
 import { NoticeList } from '@/features/notices/NoticeList';
+import { MarketView } from '@/features/market/MarketView';
+import { SearchSheet } from '@/features/market/SearchSheet';
 import { useNotices } from '@/features/notices/useNotices';
 import { SUSPICIOUS_LINE, TRUSTED_LINE, useReputation } from '@/features/reputation/useReputation';
 import { startMatch, type Room, type RoomMember } from '@/features/room/api';
@@ -76,6 +78,8 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
   const suspiciousIds = members.filter((m) => rep(m.user_id).suspicion >= SUSPICIOUS_LINE).map((m) => m.user_id);
 
   const [tab, setTab] = useState<TabKey>('feed');
+  const [secretsKey, setSecretsKey] = useState(0); // 秘密情報の一覧を読み直す合図
+  const refreshSecrets = () => setSecretsKey((k) => k + 1);
 
   // 新しい通知が来たら、INVESTIGATE タブに印を付ける
   const [badge, setBadge] = useState<TabKey | null>(null);
@@ -169,8 +173,9 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
           <ScrollView style={[styles.body, tab !== 'investigate' && styles.hidden]} contentContainerStyle={styles.pad}>
             <View style={styles.actions}>
               <AbilitySheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
+              <SearchSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} onFound={refreshSecrets} />
             </View>
-            <SecretsView roomId={roomId} myId={myId} show="secrets" />
+            <SecretsView roomId={roomId} myId={myId} show="secrets" refreshKey={secretsKey} />
             <Text style={styles.section}>通知</Text>
             {notices.length === 0 ? <Text style={styles.hint}>通知はありません</Text> : <NoticeList notices={notices} limit={10} />}
           </ScrollView>
@@ -179,7 +184,13 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
             <Text style={styles.section}>時間取引</Text>
             <TimePanel roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} active={started} historyLimit={20} />
             <Text style={styles.section}>情報売買</Text>
-            <Text style={styles.hint}>準備中（売買の方法と価格の決め方が決まったら追加します）</Text>
+            <MarketView
+              roomId={roomId}
+              myId={myId}
+              alive={phase === 'alive'}
+              trustOf={(id) => rep(id).trust}
+              onBought={refreshSecrets}
+            />
           </ScrollView>
 
           <ScrollView style={[styles.body, tab !== 'profile' && styles.hidden]} contentContainerStyle={styles.pad}>

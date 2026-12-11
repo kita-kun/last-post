@@ -6,6 +6,7 @@ export const ACTION_COST = {
   anonymous_comment: 1,
   repost: 1,
   analyze_post: 3,
+  search: 2,
 } as const;
 
 // 時間譲渡：自分の時間を他のプレイヤーに渡す（生存チェック・残り時間チェックはサーバー）
@@ -38,6 +39,12 @@ export function reasonLabel(reason: string): string {
       return '拡散';
     case 'analyze_post':
       return '投稿分析';
+    case 'search':
+      return '情報検索';
+    case 'market_buy':
+      return '情報を購入';
+    case 'market_sell':
+      return '情報が売れた';
     case 'last_exposed':
       return 'LAST POSTで嘘を暴露された';
     case 'last_entrust_out':

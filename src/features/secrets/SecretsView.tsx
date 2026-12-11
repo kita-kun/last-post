@@ -2,10 +2,11 @@ import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { ABILITIES, fetchMyAbility, fetchMySecrets, type Ability, type Secret } from './api';
 
-type Props = { roomId: string; myId: string | undefined; show: 'ability' | 'secrets' };
+// refreshKey が変わると読み直す（検索・購入でカードが増えたとき）
+type Props = { roomId: string; myId: string | undefined; show: 'ability' | 'secrets'; refreshKey?: number };
 
 // 自分の能力、または秘密情報の一覧（タブの中にそのまま表示する版）
-export function SecretsView({ roomId, myId, show }: Props) {
+export function SecretsView({ roomId, myId, show, refreshKey = 0 }: Props) {
   const [ability, setAbility] = useState<Ability | null>(null);
   const [secrets, setSecrets] = useState<Secret[]>([]);
 
@@ -27,7 +28,7 @@ export function SecretsView({ roomId, myId, show }: Props) {
       cancelled = true;
       clearInterval(id);
     };
-  }, [roomId, myId]);
+  }, [roomId, myId, refreshKey]);
 
   if (show === 'ability') {
     const info = ability ? ABILITIES[ability] : null;
