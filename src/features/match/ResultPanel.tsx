@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { fetchResult, REASON_LABEL, type MatchResult, type ResultPlayer } from './api';
+import { RevealSheet } from './RevealSheet';
 
 type Props = { roomId: string; myId: string | undefined; finished: boolean };
 
@@ -55,6 +56,7 @@ export function ResultPanel({ roomId, myId, finished }: Props) {
           <Text style={styles.remain}>{p.survived ? `残り ${Number(p.final_remaining)}分` : '脱落'}</Text>
         </View>
       ))}
+      <RevealSheet roomId={roomId} />
     </View>
   );
 }
