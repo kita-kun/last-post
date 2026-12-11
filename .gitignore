@@ -41,3 +41,12 @@ example
 # generated native folders
 /ios
 /android
+
+# Supabase connection settings
+.env
+
+# Claude Code local settings
+.claude/settings.local.json
+
+# reference copy of the Expo template
+example/

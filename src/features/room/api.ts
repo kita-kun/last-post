@@ -1,0 +1,52 @@
+import { supabase } from '@/lib/supabase';
+
+// DBの行の形（ステップ1で作ったテーブルに対応）
+export type Room = {
+  id: string;
+  code: string;
+  host_id: string;
+  status: 'waiting' | 'playing' | 'finished';
+  max_players: number;
+  min_players: number;
+  started_at: string | null;
+  ends_at: string | null;
+};
+
+export type RoomMember = {
+  room_id: string;
+  user_id: string;
+  nickname: string;
+  joined_at: string;
+};
+
+// ルーム作成：サーバー関数 create_room を呼ぶ（6桁コードもサーバーが作る）
+export async function createRoom(): Promise<string> {
+  const { data, error } = await supabase.rpc('create_room');
+  if (error) throw new Error(error.message);
+  const row = Array.isArray(data) ? data[0] : data;
+  return row.room_id as string;
+}
+
+// コードで参加：人数上限や開始済みかどうかはサーバーが判定する
+export async function joinRoom(code: string): Promise<string> {
+  const { data, error } = await supabase.rpc('join_room', { p_code: code.trim() });
+  if (error) throw new Error(error.message);
+  return data as string;
+}
+
+// 参加しているルームの情報（RLSにより、参加していないルームは読めない）
+export async function fetchRoom(roomId: string): Promise<Room | null> {
+  const { data, error } = await supabase.from('rooms').select('*').eq('id', roomId).maybeSingle();
+  if (error) throw new Error(error.message);
+  return data as Room | null;
+}
+
+export async function fetchMembers(roomId: string): Promise<RoomMember[]> {
+  const { data, error } = await supabase
+    .from('room_members')
+    .select('*')
+    .eq('room_id', roomId)
+    .order('joined_at', { ascending: true });
+  if (error) throw new Error(error.message);
+  return (data ?? []) as RoomMember[];
+}
