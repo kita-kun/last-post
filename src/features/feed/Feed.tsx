@@ -3,10 +3,11 @@ import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, 
 import { createPost, POST_MAX_LENGTH, type Post } from './api';
 import { useFeed } from './useFeed';
 
-type Props = { roomId: string; myId: string | undefined };
+// lockedReason があるときは投稿欄を閉じる（表示のため。本当の判定はサーバーが行う）
+type Props = { roomId: string; myId: string | undefined; lockedReason?: string | null };
 
 // LAST FEED：投稿一覧と投稿欄
-export function Feed({ roomId, myId }: Props) {
+export function Feed({ roomId, myId, lockedReason }: Props) {
   const { posts, error } = useFeed(roomId);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
@@ -59,23 +60,29 @@ export function Feed({ roomId, myId }: Props) {
       />
 
       {message && <Text style={styles.error}>{message}</Text>}
-      <View style={styles.composer}>
-        <TextInput
-          style={styles.input}
-          value={text}
-          onChangeText={setText}
-          placeholder="いま何を広める？"
-          placeholderTextColor="#666"
-          maxLength={POST_MAX_LENGTH}
-          multiline
-        />
-        <Pressable style={[styles.send, disabled && styles.disabled]} onPress={onSend} disabled={disabled}>
-          <Text style={styles.sendText}>投稿</Text>
-        </Pressable>
-      </View>
-      <Text style={styles.counter}>
-        {text.length} / {POST_MAX_LENGTH}
-      </Text>
+      {lockedReason ? (
+        <Text style={styles.locked}>{lockedReason}</Text>
+      ) : (
+        <>
+          <View style={styles.composer}>
+            <TextInput
+              style={styles.input}
+              value={text}
+              onChangeText={setText}
+              placeholder="いま何を広める？"
+              placeholderTextColor="#666"
+              maxLength={POST_MAX_LENGTH}
+              multiline
+            />
+            <Pressable style={[styles.send, disabled && styles.disabled]} onPress={onSend} disabled={disabled}>
+              <Text style={styles.sendText}>投稿</Text>
+            </Pressable>
+          </View>
+          <Text style={styles.counter}>
+            {text.length} / {POST_MAX_LENGTH}
+          </Text>
+        </>
+      )}
     </KeyboardAvoidingView>
   );
 }
@@ -98,4 +105,5 @@ const styles = StyleSheet.create({
   disabled: { opacity: 0.4 },
   counter: { color: '#555', fontSize: 11, textAlign: 'right', marginTop: 4 },
   error: { color: '#ff8a8a', textAlign: 'center', marginVertical: 4 },
+  locked: { color: '#888', textAlign: 'center', padding: 16, borderTopWidth: 1, borderTopColor: '#222', marginTop: 8 },
 });

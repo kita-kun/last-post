@@ -1,10 +1,13 @@
 import { router, useLocalSearchParams } from 'expo-router';
+import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { Feed } from '@/features/feed/Feed';
+import { startMatch, type Room } from '@/features/room/api';
 import { useRoom } from '@/features/room/useRoom';
+import { MatchTimer, useMatchState } from '@/features/time/MatchTimer';
 
-// ルーム画面：上にルームコードと参加者、下に LAST FEED
+// ルーム画面：上にルーム情報と残り時間、下に LAST FEED
 export default function RoomScreen() {
   const { roomId } = useLocalSearchParams<{ roomId: string }>();
   const { session } = useAuth();
@@ -29,6 +32,43 @@ export default function RoomScreen() {
     );
   }
 
+  return <RoomContent room={room} roomId={roomId} myId={myId} members={members} />;
+}
+
+type ContentProps = {
+  room: Room;
+  roomId: string;
+  myId: string | undefined;
+  members: { user_id: string; nickname: string }[];
+};
+
+function RoomContent({ room, roomId, myId, members }: ContentProps) {
+  const matchState = useMatchState(room, myId);
+  const { phase } = matchState;
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
+
+  const isHost = room.host_id === myId;
+  const enough = members.length >= room.min_players;
+
+  async function onStart() {
+    setStarting(true);
+    setStartError(null);
+    try {
+      await startMatch(roomId); // 結果はリアルタイム配信（rooms の更新）で全員の画面に届く
+    } catch (e) {
+      setStartError(e instanceof Error ? e.message : '開始できませんでした');
+    } finally {
+      setStarting(false);
+    }
+  }
+
+  const statusText =
+    phase === 'waiting' ? '開始待ち' : phase === 'finished' ? '試合終了' : phase === 'dead' ? '試合中（脱落）' : '試合中';
+
+  const lockedReason =
+    phase === 'dead' ? '残り時間がなくなりました。投稿できません。' : phase === 'finished' ? '試合は終了しました。' : null;
+
   return (
     <View style={styles.container}>
       <View style={styles.top}>
@@ -39,8 +79,7 @@ export default function RoomScreen() {
       </View>
 
       <Text style={styles.label}>
-        参加者 {members.length} / {room.max_players}
-        {room.status === 'waiting' ? '・開始待ち' : `・${room.status}`}
+        参加者 {members.length} / {room.max_players}・{statusText}
       </Text>
       <View style={styles.chips}>
         {members.map((m) => (
@@ -53,7 +92,26 @@ export default function RoomScreen() {
         ))}
       </View>
 
-      <Feed roomId={roomId} myId={myId} />
+      {phase === 'waiting' &&
+        (isHost ? (
+          <View style={styles.startBox}>
+            <Pressable
+              style={[styles.startButton, (!enough || starting) && styles.disabled]}
+              disabled={!enough || starting}
+              onPress={onStart}
+            >
+              <Text style={styles.startText}>試合開始</Text>
+            </Pressable>
+            {!enough && <Text style={styles.hint}>開始には{room.min_players}人以上が必要です</Text>}
+            {startError && <Text style={styles.error}>{startError}</Text>}
+          </View>
+        ) : (
+          <Text style={styles.hint}>ホストの開始を待っています…</Text>
+        ))}
+
+      <MatchTimer room={room} state={matchState} />
+
+      <Feed roomId={roomId} myId={myId} lockedReason={lockedReason} />
     </View>
   );
 }
@@ -68,6 +126,11 @@ const styles = StyleSheet.create({
   chip: { backgroundColor: '#1d1d26', borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 },
   chipMe: { borderWidth: 1, borderColor: '#e5484d' },
   chipText: { color: '#ddd', fontSize: 13 },
+  startBox: { gap: 6, marginBottom: 8 },
+  startButton: { backgroundColor: '#e5484d', borderRadius: 8, padding: 14, alignItems: 'center' },
+  startText: { color: '#fff', fontWeight: '800', fontSize: 16, letterSpacing: 2 },
+  disabled: { opacity: 0.4 },
+  hint: { color: '#888', textAlign: 'center', fontSize: 12, marginBottom: 8 },
   link: { color: '#e5484d', padding: 4 },
   error: { color: '#ff8a8a', textAlign: 'center' },
 });

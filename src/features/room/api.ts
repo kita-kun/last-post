@@ -8,6 +8,9 @@ export type Room = {
   status: 'waiting' | 'playing' | 'finished';
   max_players: number;
   min_players: number;
+  seconds_per_game_minute: number;
+  initial_game_minutes: number;
+  match_duration_seconds: number;
   started_at: string | null;
   ends_at: string | null;
 };
@@ -49,4 +52,11 @@ export async function fetchMembers(roomId: string): Promise<RoomMember[]> {
     .order('joined_at', { ascending: true });
   if (error) throw new Error(error.message);
   return (data ?? []) as RoomMember[];
+}
+
+// 試合開始：ホストだけが実行できる（人数・ホストかどうかはサーバーが判定）
+// 開始すると全員の dies_at（脱落予定時刻）がサーバーで決まる
+export async function startMatch(roomId: string): Promise<void> {
+  const { error } = await supabase.rpc('start_match', { p_room_id: roomId });
+  if (error) throw new Error(error.message);
 }
