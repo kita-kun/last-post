@@ -8,23 +8,42 @@ type Props = {
   liked: boolean;
   hot: boolean; // インフルエンサーの拡散中
   canAct: boolean; // いいね・拡散などができる状態か
+  trusted: boolean; // 投稿者の信用度が高い（✓ 信頼）
+  canAnalyze: boolean; // 投稿分析できる（添付あり・未分析・試合中で生存）
   onLike: () => void;
+  onAnalyze: () => void;
   onComments: () => void;
   onRepost: () => void;
   onMenu: () => void;
 };
 
 // 投稿1件の表示と、いいね・コメント・拡散・メニューのボタン
-export function PostCard({ post, repostedBy, mine, liked, hot, canAct, onLike, onComments, onRepost, onMenu }: Props) {
+export function PostCard(props: Props) {
+  const { post, repostedBy, mine, liked, hot, canAct, trusted, canAnalyze, onLike, onAnalyze, onComments, onRepost, onMenu } = props;
   return (
     <View style={[styles.post, mine && styles.postMine, hot && styles.postHot]}>
       {hot && <Text style={styles.hotBadge}>🔥 拡散中</Text>}
       {repostedBy && <Text style={styles.reposted}>↻ {repostedBy} が拡散</Text>}
       <View style={styles.head}>
-        <Text style={styles.author}>{post.is_anonymous ? '匿名' : post.display_name}</Text>
+        <Text style={styles.author}>
+          {post.is_anonymous ? '匿名' : post.display_name}
+          {trusted && !post.is_anonymous ? <Text style={styles.trusted}> ✓ 信頼</Text> : null}
+        </Text>
         <Text style={styles.time}>{new Date(post.created_at).toLocaleTimeString('ja-JP')}</Text>
       </View>
       <Text style={[styles.body, post.hidden && styles.hiddenBody]}>{post.body}</Text>
+
+      {post.attached_content && !post.hidden && (
+        <View style={styles.attached}>
+          <Text style={styles.attachedLabel}>📎 公開された秘密情報</Text>
+          <Text style={styles.attachedText}>{post.attached_content}</Text>
+          {post.verdict && (
+            <Text style={[styles.verdict, post.verdict === 'true' ? styles.verdictTrue : styles.verdictFalse]}>
+              {post.verdict === 'true' ? '✓ 分析の結果：本物' : post.verdict === 'old' ? '⏳ 分析の結果：古い情報' : '✕ 分析の結果：偽物（嘘が発覚）'}
+            </Text>
+          )}
+        </View>
+      )}
 
       {!post.hidden && (
         <View style={styles.actions}>
@@ -42,6 +61,11 @@ export function PostCard({ post, repostedBy, mine, liked, hot, canAct, onLike, o
           <Pressable onPress={onRepost} disabled={!canAct || mine} hitSlop={8} style={styles.action}>
             <Text style={styles.actionText}>↻ {post.repost_count}</Text>
           </Pressable>
+          {canAnalyze && (
+            <Pressable onPress={onAnalyze} hitSlop={8} style={styles.action}>
+              <Text style={styles.actionText}>🔍 分析</Text>
+            </Pressable>
+          )}
           <Pressable onPress={onMenu} hitSlop={8} style={[styles.action, styles.menu]}>
             <Text style={styles.actionText}>⋯</Text>
           </Pressable>
@@ -67,4 +91,11 @@ const styles = StyleSheet.create({
   actionText: { color: '#999', fontSize: 13 },
   liked: { color: '#e5484d' },
   menu: { marginLeft: 'auto' },
+  trusted: { color: '#46a758', fontSize: 11, fontWeight: '700' },
+  attached: { backgroundColor: '#1d1d26', borderRadius: 8, padding: 10, marginTop: 8, gap: 4 },
+  attachedLabel: { color: '#e5a54d', fontSize: 11, fontWeight: '700' },
+  attachedText: { color: '#fff' },
+  verdict: { fontSize: 12, fontWeight: '800' },
+  verdictTrue: { color: '#46a758' },
+  verdictFalse: { color: '#e5484d' },
 });

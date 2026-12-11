@@ -15,6 +15,9 @@ export type Post = {
   rebuttal_count: number;
   repost_count: number;
   hidden: boolean; // 通報で非表示になった
+  attached_secret_id: number | null; // 添付された秘密カード
+  attached_content: string | null;
+  verdict: 'true' | 'false' | 'old' | null; // 投稿分析の結果（公開）
 };
 
 export type Repost = { id: number; post_id: number; room_id: string; user_id: string; nickname: string; created_at: string };
@@ -78,8 +81,18 @@ export async function fetchComments(postId: number): Promise<Comment[]> {
   return (data ?? []) as Comment[];
 }
 
-export function createPost(roomId: string, body: string, anonymous = false) {
-  return rpc<number>('create_post', { p_room_id: roomId, p_body: body, p_is_anonymous: anonymous });
+export function createPost(roomId: string, body: string, anonymous = false, secretId: number | null = null) {
+  return rpc<number>('create_post', {
+    p_room_id: roomId,
+    p_body: body,
+    p_is_anonymous: anonymous,
+    p_secret_id: secretId,
+  });
+}
+
+// 投稿分析：添付された秘密カードの真偽を調べ、結果を全員に公開する（3分）
+export function analyzePost(postId: number) {
+  return rpc<string>('analyze_post', { p_post_id: postId });
 }
 
 export function toggleLike(postId: number) {

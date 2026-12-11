@@ -5,6 +5,7 @@ import { AbilitySheet } from '@/features/abilities/AbilitySheet';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { Feed } from '@/features/feed/Feed';
 import { startMatch, type Room } from '@/features/room/api';
+import { SUSPICIOUS_LINE, TRUSTED_LINE, useReputation } from '@/features/reputation/useReputation';
 import { useRoom } from '@/features/room/useRoom';
 import { ResultPanel } from '@/features/match/ResultPanel';
 import { useFinalizer } from '@/features/match/useFinalizer';
@@ -60,6 +61,9 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
   const { phase } = matchState;
   useFinalizer(roomId, room.status, phase);
   const finished = room.status === 'finished';
+  // 信用度・疑惑度（公開情報）
+  const rep = useReputation(roomId, room.seconds_per_game_minute, phase !== 'waiting');
+  const suspiciousIds = members.filter((m) => rep(m.user_id).suspicion >= SUSPICIOUS_LINE).map((m) => m.user_id);
   const [starting, setStarting] = useState(false);
   const [startError, setStartError] = useState<string | null>(null);
 
@@ -101,6 +105,11 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
               {m.user_id === room.host_id ? '★ ' : ''}
               {m.nickname}
             </Text>
+            {phase !== 'waiting' && (
+              <Text style={[styles.chipRep, rep(m.user_id).suspicion >= SUSPICIOUS_LINE && styles.chipSus]}>
+                信{rep(m.user_id).trust}・疑{rep(m.user_id).suspicion}
+              </Text>
+            )}
           </View>
         ))}
       </View>
@@ -129,7 +138,7 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
         <View style={styles.actions}>
           <SecretsSheet roomId={roomId} myId={myId} active />
           <AbilitySheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
-          <StealSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
+          <StealSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} suspiciousIds={suspiciousIds} />
         </View>
       )}
       <TimePanel
@@ -140,7 +149,7 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
         active={phase !== 'waiting'}
       />
 
-      <Feed roomId={roomId} myId={myId} phase={phase} />
+      <Feed roomId={roomId} myId={myId} phase={phase} isTrusted={(id) => rep(id).trust >= TRUSTED_LINE} />
     </View>
   );
 }
@@ -155,6 +164,8 @@ const styles = StyleSheet.create({
   chip: { backgroundColor: '#1d1d26', borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 },
   chipMe: { borderWidth: 1, borderColor: '#e5484d' },
   chipText: { color: '#ddd', fontSize: 13 },
+  chipRep: { color: '#888', fontSize: 10 },
+  chipSus: { color: '#e5484d', fontWeight: '700' },
   startBox: { gap: 6, marginBottom: 8 },
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   startButton: { backgroundColor: '#e5484d', borderRadius: 8, padding: 14, alignItems: 'center' },

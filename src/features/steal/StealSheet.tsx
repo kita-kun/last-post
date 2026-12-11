@@ -4,12 +4,13 @@ import { ABILITIES, fetchMySecrets, type Ability, type Secret } from '@/features
 import { fetchAttemptedTargets, STEAL, stealTime } from './api';
 
 type Member = { user_id: string; nickname: string };
-type Props = { roomId: string; myId: string | undefined; members: Member[]; alive: boolean };
+// suspiciousIds：疑惑度50以上の人（手がかりなしでも挑戦できる）
+type Props = { roomId: string; myId: string | undefined; members: Member[]; alive: boolean; suspiciousIds: string[] };
 
 const ABILITY_KEYS = Object.keys(ABILITIES) as Ability[];
 
 // 時間強奪（推理方式）：手がかりのある相手を選び、その能力を当てる
-export function StealSheet({ roomId, myId, members, alive }: Props) {
+export function StealSheet({ roomId, myId, members, alive, suspiciousIds }: Props) {
   const [open, setOpen] = useState(false);
   const [clues, setClues] = useState<Secret[]>([]);
   const [attempted, setAttempted] = useState<string[]>([]);
@@ -37,8 +38,8 @@ export function StealSheet({ roomId, myId, members, alive }: Props) {
     }
   }
 
-  // 手がかりを持っている相手の一覧（同じ人のカードが複数あってもまとめる）
-  const targetIds = [...new Set(clues.map((c) => c.subject_user_id!))];
+  // 挑戦できる相手：手がかりを持っている人＋疑惑度50以上の人（重複はまとめる）
+  const targetIds = [...new Set([...clues.map((c) => c.subject_user_id!), ...suspiciousIds])].filter((id) => id !== myId);
   const nameOf = (id: string) => members.find((m) => m.user_id === id)?.nickname ?? '???';
   const targetClues = clues.filter((c) => c.subject_user_id === target);
 
@@ -78,7 +79,7 @@ export function StealSheet({ roomId, myId, members, alive }: Props) {
             同じ相手には1試合1回だけ。失敗すると相手にあなたの名前が知られます。
           </Text>
           <ScrollView style={styles.body} contentContainerStyle={{ gap: 10 }}>
-            <Text style={styles.label}>相手（能力の手がかりを持っている人だけ）</Text>
+            <Text style={styles.label}>相手（能力の手がかりを持っている人・疑惑度50以上の人）</Text>
             <View style={styles.row}>
               {targetIds.length === 0 && <Text style={styles.label}>手がかりのある相手がいません</Text>}
               {targetIds.map((id) => {
@@ -92,6 +93,7 @@ export function StealSheet({ roomId, myId, members, alive }: Props) {
                   >
                     <Text style={styles.chipText}>
                       {nameOf(id)}
+                      {suspiciousIds.includes(id) ? ' ⚠' : ''}
                       {done ? '（挑戦済み）' : ''}
                     </Text>
                   </Pressable>
@@ -102,6 +104,7 @@ export function StealSheet({ roomId, myId, members, alive }: Props) {
             {target && (
               <>
                 <Text style={styles.label}>手がかり（偽物の可能性あり）</Text>
+                {targetClues.length === 0 && <Text style={styles.label}>手がかりなし（疑惑度50以上のため挑戦できます）</Text>}
                 {targetClues.map((c) => (
                   <Text key={c.id} style={styles.clue}>
                     「{c.content}」
