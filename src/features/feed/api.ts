@@ -18,6 +18,8 @@ export type Post = {
   attached_secret_id: number | null; // 添付された秘密カード
   attached_content: string | null;
   verdict: 'true' | 'false' | 'old' | null; // 投稿分析の結果（公開）
+  is_last_post: boolean; // LAST POSTイベントの投稿
+  last_post_note: string | null; // 何をしたかの説明（例：「ボブに5分を託した」）
 };
 
 export type Repost = { id: number; post_id: number; room_id: string; user_id: string; nickname: string; created_at: string };

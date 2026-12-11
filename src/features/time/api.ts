@@ -38,6 +38,18 @@ export function reasonLabel(reason: string): string {
       return '拡散';
     case 'analyze_post':
       return '投稿分析';
+    case 'last_exposed':
+      return 'LAST POSTで嘘を暴露された';
+    case 'last_entrust_out':
+      return 'LAST POSTで時間を託した';
+    case 'last_entrust_in':
+      return 'LAST POSTで時間を託された';
+    case 'last_will':
+      return '遺言で時間を受け取った';
+    case 'last_attack_cost':
+      return '最後の攻撃（コスト）';
+    case 'last_attacked':
+      return '最後の攻撃を受けた';
     case 'transfer_out':
       return '時間を渡した';
     case 'transfer_in':

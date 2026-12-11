@@ -4,6 +4,8 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from
 import { AbilitySheet } from '@/features/abilities/AbilitySheet';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { Feed } from '@/features/feed/Feed';
+import { LastPostSheet } from '@/features/lastpost/LastPostSheet';
+import { LAST_POST } from '@/features/lastpost/api';
 import { ResultPanel } from '@/features/match/ResultPanel';
 import { useFinalizer } from '@/features/match/useFinalizer';
 import { NoticeList } from '@/features/notices/NoticeList';
@@ -91,6 +93,10 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
     if (k === badge) setBadge(null);
   }
 
+  // LAST POST：試合終了の60秒前から、試合中（脱落者も含む）に表示
+  const secondsLeft = matchState.endsAt !== null ? Math.ceil((matchState.endsAt - matchState.now) / 1000) : null;
+  const lastPostOpen = room.status === 'playing' && secondsLeft !== null && secondsLeft > 0 && secondsLeft <= LAST_POST.windowSec;
+
   const statusText =
     phase === 'waiting' ? '開始待ち' : phase === 'finished' ? '試合終了' : phase === 'dead' ? '試合中（脱落）' : '試合中';
 
@@ -108,6 +114,9 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
 
         {!started && <WaitingPanel room={room} roomId={roomId} myId={myId} members={members} />}
         {started && !finished && <MatchTimer room={room} state={matchState} />}
+        {lastPostOpen && (
+          <LastPostSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} secondsLeft={secondsLeft ?? 0} />
+        )}
         {started && !finished && <NoticeList notices={notices} limit={1} />}
         {finished && tab === 'feed' && <ResultPanel roomId={roomId} myId={myId} finished />}
       </View>

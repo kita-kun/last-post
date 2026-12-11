@@ -21,7 +21,8 @@ type Props = {
 export function PostCard(props: Props) {
   const { post, repostedBy, mine, liked, hot, canAct, trusted, canAnalyze, onLike, onAnalyze, onComments, onRepost, onMenu } = props;
   return (
-    <View style={[styles.post, mine && styles.postMine, hot && styles.postHot]}>
+    <View style={[styles.post, mine && styles.postMine, hot && styles.postHot, post.is_last_post && styles.postLast]}>
+      {post.is_last_post && <Text style={styles.lastBadge}>⚡ LAST POST</Text>}
       {hot && <Text style={styles.hotBadge}>🔥 拡散中</Text>}
       {repostedBy && <Text style={styles.reposted}>↻ {repostedBy} が拡散</Text>}
       <View style={styles.head}>
@@ -32,6 +33,7 @@ export function PostCard(props: Props) {
         <Text style={styles.time}>{new Date(post.created_at).toLocaleTimeString('ja-JP')}</Text>
       </View>
       <Text style={[styles.body, post.hidden && styles.hiddenBody]}>{post.body}</Text>
+      {post.is_last_post && post.last_post_note && <Text style={styles.lastNote}>→ {post.last_post_note}</Text>}
 
       {post.attached_content && !post.hidden && (
         <View style={styles.attached}>
@@ -80,6 +82,9 @@ const styles = StyleSheet.create({
   postMine: { borderLeftWidth: 3, borderLeftColor: '#e5484d' },
   postHot: { borderWidth: 1, borderColor: '#f5a542', backgroundColor: '#2a1d10' },
   hotBadge: { color: '#f5a542', fontSize: 11, fontWeight: '800', marginBottom: 4 },
+  postLast: { borderWidth: 1, borderColor: '#f5c542', backgroundColor: '#211d0d' },
+  lastBadge: { color: '#f5c542', fontSize: 12, fontWeight: '900', letterSpacing: 2, marginBottom: 4 },
+  lastNote: { color: '#f5c542', fontSize: 13, fontWeight: '700', marginTop: 6 },
   reposted: { color: '#46a758', fontSize: 11, fontWeight: '700', marginBottom: 4 },
   head: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   author: { color: '#fff', fontWeight: '700' },
