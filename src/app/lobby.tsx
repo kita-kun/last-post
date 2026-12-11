@@ -55,6 +55,7 @@ export default function LobbyScreen() {
       </Pressable>
 
       {message && <Text style={styles.error}>{message}</Text>}
+      <Text style={styles.tip}>ひとりで遊ぶときは、ルームを作ってから「NPCを追加」を押してください</Text>
     </View>
   );
 }
@@ -70,4 +71,5 @@ const styles = StyleSheet.create({
   input: { borderWidth: 1, borderColor: '#333', borderRadius: 8, padding: 12, color: '#fff', fontSize: 22, textAlign: 'center', letterSpacing: 8 },
   disabled: { opacity: 0.4 },
   error: { color: '#ff8a8a', textAlign: 'center' },
+  tip: { color: '#666', fontSize: 12, textAlign: 'center', marginTop: 16 },
 });

@@ -12,6 +12,7 @@ import { NoticeList } from '@/features/notices/NoticeList';
 import { MarketView } from '@/features/market/MarketView';
 import { SearchSheet } from '@/features/market/SearchSheet';
 import { useNotices } from '@/features/notices/useNotices';
+import { addNpc, removeNpc, useNpcDriver, useNpcIds } from '@/features/npc/api';
 import { SUSPICIOUS_LINE, TRUSTED_LINE, useReputation } from '@/features/reputation/useReputation';
 import { startMatch, type Room, type RoomMember } from '@/features/room/api';
 import { TabBar, type TabKey } from '@/features/room/tabs/TabBar';
@@ -69,6 +70,8 @@ function RoomContent({ room, roomId, myId, myName, members }: ContentProps) {
   const matchState = useMatchState(room, myId);
   const { phase } = matchState;
   useFinalizer(roomId, room.status, phase);
+  // NPCが入っていれば、ホストのアプリがNPCを動かす合図を送る
+  useNpcDriver(roomId, room.has_npc && room.host_id === myId && room.status === 'playing');
   const started = phase !== 'waiting';
   const finished = room.status === 'finished';
 
@@ -213,6 +216,17 @@ function WaitingPanel({ room, roomId, myId, members }: { room: Room; roomId: str
   const [startError, setStartError] = useState<string | null>(null);
   const isHost = room.host_id === myId;
   const enough = members.length >= room.min_players;
+  const npcIds = useNpcIds();
+  const [npcError, setNpcError] = useState<string | null>(null);
+
+  async function npcAction(action: () => Promise<unknown>) {
+    setNpcError(null);
+    try {
+      await action(); // 参加者の変化はリアルタイムで一覧に届く
+    } catch (e) {
+      setNpcError(e instanceof Error ? e.message : '操作できませんでした');
+    }
+  }
 
   async function onStart() {
     setStarting(true);
@@ -233,14 +247,26 @@ function WaitingPanel({ room, roomId, myId, members }: { room: Room; roomId: str
       </Text>
       <View style={styles.chips}>
         {members.map((m) => (
-          <View key={m.user_id} style={[styles.chip, m.user_id === myId && styles.chipMe]}>
+          <View key={m.user_id} style={[styles.chip, m.user_id === myId && styles.chipMe, npcIds.includes(m.user_id) && styles.chipNpc]}>
             <Text style={styles.chipText}>
               {m.user_id === room.host_id ? '★ ' : ''}
               {m.nickname}
             </Text>
+            {isHost && npcIds.includes(m.user_id) && (
+              <Pressable onPress={() => npcAction(() => removeNpc(roomId, m.user_id))} hitSlop={8}>
+                <Text style={styles.chipRemove}>✕</Text>
+              </Pressable>
+            )}
           </View>
         ))}
+        {isHost && members.length < room.max_players && (
+          <Pressable style={styles.addNpc} onPress={() => npcAction(() => addNpc(roomId))}>
+            <Text style={styles.addNpcText}>＋ NPCを追加</Text>
+          </Pressable>
+        )}
       </View>
+      {npcError && <Text style={styles.error}>{npcError}</Text>}
+      {room.has_npc && <Text style={styles.hint}>NPCが入った試合はレートの対象外です。NPCはホストのアプリが開いている間だけ動きます。</Text>}
       {isHost ? (
         <View style={styles.startBox}>
           <Pressable style={[styles.startButton, (!enough || starting) && styles.disabled]} disabled={!enough || starting} onPress={onStart}>
@@ -287,9 +313,13 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   label: { color: '#999', fontSize: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 8 },
-  chip: { backgroundColor: '#1d1d26', borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 },
+  chip: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#1d1d26', borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 },
   chipMe: { borderWidth: 1, borderColor: '#e5484d' },
   chipText: { color: '#ddd', fontSize: 13 },
+  chipNpc: { backgroundColor: '#1c2433' },
+  chipRemove: { color: '#999', marginLeft: 6 },
+  addNpc: { borderWidth: 1, borderStyle: 'dashed', borderColor: '#5b8def', borderRadius: 999, paddingVertical: 4, paddingHorizontal: 10 },
+  addNpcText: { color: '#5b8def', fontSize: 13 },
   startBox: { gap: 6, marginBottom: 8 },
   startButton: { backgroundColor: '#e5484d', borderRadius: 8, padding: 14, alignItems: 'center' },
   startText: { color: '#fff', fontWeight: '800', fontSize: 16, letterSpacing: 2 },

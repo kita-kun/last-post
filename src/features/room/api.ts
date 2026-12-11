@@ -11,6 +11,7 @@ export type Room = {
   seconds_per_game_minute: number;
   initial_game_minutes: number;
   match_duration_seconds: number;
+  has_npc: boolean; // NPCが入っている（レート対象外）
   started_at: string | null;
   ends_at: string | null;
 };
