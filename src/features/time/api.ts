@@ -39,6 +39,11 @@ export function reasonLabel(reason: string): string {
       return '時間強奪に成功';
     case 'stolen':
       return '時間を奪われた';
+    case 'ability_hacker':
+    case 'ability_detective':
+    case 'ability_influencer':
+    case 'ability_trickster':
+      return '能力の使用';
     default:
       return reason;
   }

@@ -1,6 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AbilitySheet } from '@/features/abilities/AbilitySheet';
 import { useAuth } from '@/features/auth/AuthProvider';
 import { Feed } from '@/features/feed/Feed';
 import { startMatch, type Room } from '@/features/room/api';
@@ -130,6 +131,7 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
       {phase !== 'waiting' && !finished && (
         <View style={styles.actions}>
           <SecretsSheet roomId={roomId} myId={myId} active />
+          <AbilitySheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
           <StealSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
         </View>
       )}

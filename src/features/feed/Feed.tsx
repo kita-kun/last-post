@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { FlatList, KeyboardAvoidingView, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { createPost, POST_MAX_LENGTH, type Post } from './api';
+import { useServerNow } from '@/features/time/useServerNow';
 import { useFeed } from './useFeed';
 
 // lockedReason があるときは投稿欄を閉じる（表示のため。本当の判定はサーバーが行う）
@@ -20,6 +21,12 @@ export function Feed({ roomId, myId, lockedReason, anonymousCost }: Props) {
   const [message, setMessage] = useState<string | null>(null);
   const [anonymous, setAnonymous] = useState(false);
   const listRef = useRef<FlatList<Post>>(null);
+  const now = useServerNow(1000);
+
+  // 拡散中の投稿を一番上に、それ以外は時系列
+  const isBoosted = (p: Post) => p.boosted_until !== null && new Date(p.boosted_until).getTime() > now;
+  const boosted = posts.filter(isBoosted);
+  const ordered = [...boosted, ...posts.filter((p) => !isBoosted(p))];
 
   async function onSend() {
     setSending(true);
@@ -48,14 +55,16 @@ export function Feed({ roomId, myId, lockedReason, anonymousCost }: Props) {
       <FlatList
         ref={listRef}
         style={styles.list}
-        data={posts}
+        data={ordered}
         keyExtractor={(p) => String(p.id)}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
         ListEmptyComponent={<Text style={styles.empty}>まだ投稿はありません</Text>}
         renderItem={({ item }) => {
           const mine = item.author_id !== null && item.author_id === myId;
+          const hot = isBoosted(item);
           return (
-            <View style={[styles.post, mine && styles.postMine]}>
+            <View style={[styles.post, mine && styles.postMine, hot && styles.postHot]}>
+              {hot && <Text style={styles.hotBadge}>🔥 拡散中</Text>}
               <View style={styles.postHead}>
                 <Text style={styles.author}>{item.is_anonymous ? '匿名' : item.display_name}</Text>
                 <Text style={styles.time}>{new Date(item.created_at).toLocaleTimeString('ja-JP')}</Text>
@@ -107,6 +116,8 @@ const styles = StyleSheet.create({
   empty: { color: '#555', textAlign: 'center', marginTop: 24 },
   post: { backgroundColor: '#15151c', borderRadius: 10, padding: 12, marginBottom: 8 },
   postMine: { borderLeftWidth: 3, borderLeftColor: '#e5484d' },
+  postHot: { borderWidth: 1, borderColor: '#f5a542', backgroundColor: '#2a1d10' },
+  hotBadge: { color: '#f5a542', fontSize: 11, fontWeight: '800', marginBottom: 4 },
   postHead: { flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 },
   author: { color: '#fff', fontWeight: '700' },
   time: { color: '#666', fontSize: 12 },

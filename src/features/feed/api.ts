@@ -9,6 +9,7 @@ export type Post = {
   is_anonymous: boolean;
   body: string;
   created_at: string;
+  boosted_until: string | null; // インフルエンサーの拡散：この時刻まで一番上に固定
 };
 
 export const POST_MAX_LENGTH = 140;

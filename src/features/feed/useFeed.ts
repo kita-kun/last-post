@@ -33,6 +33,15 @@ export function useFeed(roomId: string | undefined) {
           );
         },
       )
+      .on(
+        'postgres_changes',
+        { event: 'UPDATE', schema: 'public', table: 'posts', filter: `room_id=eq.${roomId}` },
+        (payload) => {
+          // 拡散などで投稿が更新されたら差し替える
+          const updated = payload.new as Post;
+          setPosts((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+        },
+      )
       .subscribe((status) => {
         // つながった・再接続したときに読み直す（切断中の投稿を取りこぼさない）
         if (status === 'SUBSCRIBED') reload();

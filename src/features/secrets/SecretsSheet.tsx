@@ -45,7 +45,7 @@ export function SecretsSheet({ roomId, myId, active }: Props) {
               <View style={styles.abilityBox}>
                 <Text style={styles.abilityName}>{info.label}</Text>
                 <Text style={styles.abilityDesc}>{info.description}</Text>
-                <Text style={styles.note}>※能力の効果は今後実装します</Text>
+                <Text style={styles.note}>「能力を使う」ボタンから使えます</Text>
               </View>
             ) : (
               <Text style={styles.note}>まだ配られていません</Text>
