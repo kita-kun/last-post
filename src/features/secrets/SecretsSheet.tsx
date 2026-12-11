@@ -73,7 +73,7 @@ export function SecretsSheet({ roomId, myId, active }: Props) {
 }
 
 const styles = StyleSheet.create({
-  openButton: { alignSelf: 'flex-start', borderWidth: 1, borderColor: '#555', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14, marginBottom: 8 },
+  openButton: { borderWidth: 1, borderColor: '#555', borderRadius: 999, paddingVertical: 8, paddingHorizontal: 14 },
   openText: { color: '#fff', fontWeight: '700', fontSize: 13 },
   backdrop: { flex: 1, backgroundColor: '#0009' },
   sheet: {

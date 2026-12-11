@@ -5,7 +5,9 @@ import { useAuth } from '@/features/auth/AuthProvider';
 import { Feed } from '@/features/feed/Feed';
 import { startMatch, type Room } from '@/features/room/api';
 import { useRoom } from '@/features/room/useRoom';
+import { NoticeList } from '@/features/notices/NoticeList';
 import { SecretsSheet } from '@/features/secrets/SecretsSheet';
+import { StealSheet } from '@/features/steal/StealSheet';
 import { ACTION_COST } from '@/features/time/api';
 import { MatchTimer, useMatchState } from '@/features/time/MatchTimer';
 import { TimePanel } from '@/features/time/TimePanel';
@@ -119,7 +121,13 @@ function RoomContent({ room, roomId, myId, members }: ContentProps) {
         ))}
 
       <MatchTimer room={room} state={matchState} />
-      <SecretsSheet roomId={roomId} myId={myId} active={phase !== 'waiting'} />
+      <NoticeList roomId={roomId} active={phase !== 'waiting'} />
+      {phase !== 'waiting' && (
+        <View style={styles.actions}>
+          <SecretsSheet roomId={roomId} myId={myId} active />
+          <StealSheet roomId={roomId} myId={myId} members={members} alive={phase === 'alive'} />
+        </View>
+      )}
       <TimePanel
         roomId={roomId}
         myId={myId}
@@ -149,6 +157,7 @@ const styles = StyleSheet.create({
   chipMe: { borderWidth: 1, borderColor: '#e5484d' },
   chipText: { color: '#ddd', fontSize: 13 },
   startBox: { gap: 6, marginBottom: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
   startButton: { backgroundColor: '#e5484d', borderRadius: 8, padding: 14, alignItems: 'center' },
   startText: { color: '#fff', fontWeight: '800', fontSize: 16, letterSpacing: 2 },
   disabled: { opacity: 0.4 },

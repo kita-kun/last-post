@@ -33,6 +33,12 @@ export function reasonLabel(reason: string): string {
       return '時間を渡した';
     case 'transfer_in':
       return '時間を受け取った';
+    case 'steal_cost':
+      return '時間強奪（コスト）';
+    case 'steal_reward':
+      return '時間強奪に成功';
+    case 'stolen':
+      return '時間を奪われた';
     default:
       return reason;
   }

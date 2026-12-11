@@ -13,6 +13,7 @@ export const ABILITIES: Record<Ability, { label: string; description: string }> 
 export type Secret = {
   id: number;
   kind: string;
+  subject_user_id: string | null;
   content: string;
   display_order: number;
 };
@@ -33,7 +34,7 @@ export async function fetchMyAbility(roomId: string, userId: string): Promise<Ab
 export async function fetchMySecrets(roomId: string, userId: string): Promise<Secret[]> {
   const { data, error } = await supabase
     .from('player_secrets')
-    .select('id, kind, content, display_order')
+    .select('id, kind, subject_user_id, content, display_order')
     .eq('room_id', roomId)
     .eq('owner_id', userId)
     .order('display_order');
